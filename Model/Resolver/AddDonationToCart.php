@@ -10,6 +10,7 @@ namespace MageWorx\DonationsGraphQl\Model\Resolver;
 
 use Magento\Framework\Api\DataObjectHelper;
 use Magento\Framework\Exception\CouldNotSaveException;
+use Magento\Framework\Exception\InputException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\GraphQl\Config\Element\Field;
@@ -95,6 +96,8 @@ class AddDonationToCart implements ResolverInterface
 
         try {
             $this->donationManagement->addToCart($cartId, $donationData);
+        } catch (InputException $e) {
+            throw new GraphQlInputException(__($e->getMessage()), $e);
         } catch (NoSuchEntityException $e) {
             throw new GraphQlNoSuchEntityException(__($e->getMessage()), $e);
         } catch (CouldNotSaveException $e) {

@@ -15,10 +15,16 @@ use Magento\Framework\GraphQl\Schema\Type\ResolveInfo;
 use Magento\Framework\GraphQl\Query\Resolver\ContextInterface;
 use Magento\Framework\Pricing\PriceCurrencyInterface;
 use Magento\Framework\Serialize\SerializerInterface;
-use Magento\Store\Api\Data\StoreInterface;
+use Magento\Quote\Model\Quote;
+use MageWorx\Donations\Model\QuoteCurrency;
 
 class AddedDonation implements ResolverInterface
 {
+    /**
+     * @var QuoteCurrency
+     */
+    private $quoteCurrency;
+
     /**
      * @var SerializerInterface
      */
@@ -34,11 +40,16 @@ class AddedDonation implements ResolverInterface
      *
      * @param SerializerInterface $serializer
      * @param PriceCurrencyInterface $priceCurrency
+     * @param QuoteCurrency|null $quoteCurrency
      */
-    public function __construct(SerializerInterface $serializer, PriceCurrencyInterface $priceCurrency)
-    {
+    public function __construct(
+        SerializerInterface $serializer,
+        PriceCurrencyInterface $priceCurrency,
+        ?QuoteCurrency $quoteCurrency = null
+    ) {
         $this->serializer    = $serializer;
         $this->priceCurrency = $priceCurrency;
+        $this->quoteCurrency = $quoteCurrency ?? new QuoteCurrency();
     }
 
     /**
@@ -68,17 +79,22 @@ class AddedDonation implements ResolverInterface
         if (empty($details)) {
             return null;
         }
-        /** @var StoreInterface $store */
-        $store        = $context->getExtensionAttributes()->getStore();
-        $details      = (array)$this->serializer->unserialize($details);
+        try {
+            $details = $this->serializer->unserialize($details);
+        } catch (\InvalidArgumentException $exception) {
+            return null;
+        }
+        if (!is_array($details)) {
+            return null;
+        }
         $isUseRoundUp = isset($details['isUseDonationRoundUp']) ? (bool)$details['isUseDonationRoundUp'] : null;
         $ukAddress    = isset($details['uk_address_for_gift_aid']) ? $details['uk_address_for_gift_aid'] : null;
 
         return [
             'charity_id'       => isset($details['charity_id']) ? (int)$details['charity_id'] : null,
             'charity_name'     => isset($details['charity_title']) ? $details['charity_title'] : null,
-            'global_amount'    => $this->getAmountData($details, 'global_donation', $store),
-            'amount'           => $this->getAmountData($details, 'donation', $store),
+            'global_amount'    => $this->getAmountData($details, 'global_donation', $cart),
+            'amount'           => $this->getAmountData($details, 'donation', $cart),
             'round_up'         => $isUseRoundUp,
             'gift_aid_address' => $ukAddress
         ];
@@ -87,13 +103,13 @@ class AddedDonation implements ResolverInterface
     /**
      * @param array $details
      * @param string $key
-     * @param StoreInterface $store
+     * @param Quote $cart
      * @return array|null
      */
-    protected function getAmountData(array $details, string $key, StoreInterface $store): ?array
+    protected function getAmountData(array $details, string $key, Quote $cart): ?array
     {
         if (isset($details[$key])) {
-            return $this->getDonationAmountData((float)$details[$key], $store);
+            return $this->getDonationAmountData((float)$details[$key], $cart);
         }
 
         return null;
@@ -101,19 +117,22 @@ class AddedDonation implements ResolverInterface
 
     /**
      * @param float $value
-     * @param StoreInterface $store
+     * @param Quote $cart
      * @return array
      */
-    protected function getDonationAmountData(float $value, StoreInterface $store): array
+    protected function getDonationAmountData(float $value, Quote $cart): array
     {
+        $displayValue = $this->quoteCurrency->toDisplayOrZero($cart, $value);
+
         return [
-            'value'         => $this->priceCurrency->roundPrice($value),
-            'currency_code' => $store->getCurrentCurrencyCode(),
+            'value'         => $displayValue,
+            'currency_code' => $cart->getQuoteCurrencyCode(),
             'label'         => $this->priceCurrency->format(
-                $value,
+                $displayValue,
                 false,
                 PriceCurrencyInterface::DEFAULT_PRECISION,
-                $store
+                $cart->getStore(),
+                $cart->getQuoteCurrencyCode()
             )
         ];
     }
