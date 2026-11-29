@@ -63,22 +63,23 @@ class DonationsInfo implements ResolverInterface
     {
         /** @var StoreInterface $store */
         $store = $context->getExtensionAttributes()->getStore();
+        $storeId = (int)$store->getId();
 
         return [
             'min_value'                         => $this->getDonationAmountData(
-                (float)$this->helperData->getMinimumDonation(),
+                (float)$this->helperData->getMinimumDonation($storeId),
                 $store
             ),
-            'default_description'               => $this->helperData->getDefaultDescription(),
-            'amount_placeholder'                => $this->helperData->getAmountPlaceholder(),
-            'default_charity_id'                => $this->helperData->getDefaultCharity(),
+            'default_description'               => $this->helperData->getDefaultDescription($storeId),
+            'amount_placeholder'                => $this->helperData->getAmountPlaceholder($storeId),
+            'default_charity_id'                => $this->helperData->getDefaultCharity($storeId),
             'predefined_values'                 => $this->getPredefinedValues($store),
-            'is_donation_custom_amount_allowed' => $this->helperData->isShowDonationCustomAmount(),
-            'allow_round_up'                    => $this->helperData->isShowRoundUpDonation(),
-            'enable_round_up_by_default'        => $this->helperData->isRoundUpSelectedByDefault(),
-            'is_gift_aid_allowed'               => $this->helperData->isGiftAidDonationsEnabled(),
-            'gift_aid_message'                  => $this->helperData->getGiftAidDonationsMessage(),
-            'charities'                         => $this->charitiesDataProvider->getData((int)$store->getId())
+            'is_donation_custom_amount_allowed' => $this->helperData->isShowDonationCustomAmount($storeId),
+            'allow_round_up'                    => $this->helperData->isShowRoundUpDonation($storeId),
+            'enable_round_up_by_default'        => $this->helperData->isRoundUpSelectedByDefault($storeId),
+            'is_gift_aid_allowed'               => $this->helperData->isGiftAidDonationsEnabled($storeId),
+            'gift_aid_message'                  => $this->helperData->getGiftAidDonationsMessage($storeId),
+            'charities'                         => $this->charitiesDataProvider->getData($storeId)
         ];
     }
 
@@ -89,11 +90,13 @@ class DonationsInfo implements ResolverInterface
      */
     protected function getDonationAmountData(float $value, StoreInterface $store): array
     {
+        $displayValue = $this->priceCurrency->convertAndRound($value, $store);
+
         return [
-            'value'         => $this->priceCurrency->roundPrice($value),
+            'value'         => $displayValue,
             'currency_code' => $store->getCurrentCurrencyCode(),
             'label'         => $this->priceCurrency->format(
-                $value,
+                $displayValue,
                 false,
                 PriceCurrencyInterface::DEFAULT_PRECISION,
                 $store
@@ -108,10 +111,16 @@ class DonationsInfo implements ResolverInterface
     protected function getPredefinedValues(StoreInterface $store): array
     {
         $result = [];
-        $values = $this->helperData->isShowPredefinedValues() ? $this->helperData->getPredefinedValuesDonation() : [];
+        $storeId = (int)$store->getId();
+        $values = $this->helperData->isShowPredefinedValues($storeId)
+            ? $this->helperData->getPredefinedValuesDonation($storeId)
+            : [];
+        $minimum = (float)$this->helperData->getMinimumDonation($storeId);
 
         foreach ((array)$values as $value) {
-            $result[] = $this->getDonationAmountData((float)$value, $store);
+            if ((float)$value > 0 && (float)$value >= $minimum) {
+                $result[] = $this->getDonationAmountData((float)$value, $store);
+            }
         }
 
         return $result;

@@ -9,10 +9,16 @@ declare(strict_types=1);
 namespace MageWorx\DonationsGraphQl\Model;
 
 use MageWorx\Donations\Model\CharityRepository;
+use MageWorx\Donations\Model\CharityDescription;
 use MageWorx\Donations\Api\Data\CharityInterface;
 
 class CharitiesDataProvider
 {
+    /**
+     * @var CharityDescription
+     */
+    private $charityDescription;
+
     /**
      * @var CharityRepository
      */
@@ -22,10 +28,14 @@ class CharitiesDataProvider
      * CharitiesDataProvider constructor.
      *
      * @param CharityRepository $charityRepository
+     * @param CharityDescription|null $charityDescription
      */
-    public function __construct(CharityRepository $charityRepository)
-    {
+    public function __construct(
+        CharityRepository $charityRepository,
+        ?CharityDescription $charityDescription = null
+    ) {
         $this->charityRepository = $charityRepository;
+        $this->charityDescription = $charityDescription ?? new CharityDescription();
     }
 
     /**
@@ -49,7 +59,7 @@ class CharitiesDataProvider
                 $data[$charity->getCharityId()] = [
                     'id'          => $charity->getCharityId(),
                     'name'        => $charity->getName(),
-                    'description' => $charity->getDescription(),
+                    'description' => $this->charityDescription->sanitize($charity->getDescription()),
                     'sort_order'  => $charity->getSortOrder()
                 ];
             }
