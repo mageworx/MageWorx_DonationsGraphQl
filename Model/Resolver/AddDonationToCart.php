@@ -81,18 +81,23 @@ class AddDonationToCart implements ResolverInterface
      */
     public function resolve(Field $field, $context, ResolveInfo $info, ?array $value = null, ?array $args = null)
     {
-        if (empty($args['input']['cart_id'])) {
+        $input = $args['input'] ?? [];
+        if (empty($input['cart_id'])) {
             throw new GraphQlInputException(__('Required parameter "cart_id" is missing'));
         }
 
-        $maskedCartId  = $args['input']['cart_id'];
+        $maskedCartId  = $input['cart_id'];
         $currentUserId = $context->getUserId();
         $storeId       = (int)$context->getExtensionAttributes()->getStore()->getId();
         $cart          = $this->getCartForUser->execute($maskedCartId, $currentUserId, $storeId);
         $cartId        = (int)$cart->getId();
 
         $donationData = $this->donationDataInterfaceFactory->create();
-        $this->dataObjectHelper->populateWithArray($donationData, $args['input'], DonationDataInterface::class);
+        $this->dataObjectHelper->populateWithArray(
+            $donationData,
+            array_filter($input, static fn($value): bool => $value !== null),
+            DonationDataInterface::class
+        );
 
         try {
             $this->donationManagement->addToCart($cartId, $donationData);
